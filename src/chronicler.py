@@ -15,6 +15,12 @@ def _load_gemini_config():
         return json.load(f)
 
 
+def _fail(message):
+    """Imprime a mensagem de erro e devolve o resultado de falha (ok, mensagem)."""
+    print(message)
+    return False, message
+
+
 def generate_gemini_chronicle(
     api_key,
     transcription_path,
@@ -23,14 +29,18 @@ def generate_gemini_chronicle(
     template,
     model=None
 ):
-    """Lê a transcrição, baixa o prompt do GitHub, chama o Gemini e salva o resultado."""
+    """
+    Lê a transcrição, baixa o prompt do GitHub, chama o Gemini e salva o resultado.
+
+    Retorna (ok, mensagem_de_erro): (True, None) se a crônica foi salva; (False, mensagem)
+    em qualquer falha. O Bloco 4 usa esse resultado para atualizar o painel de status.
+    """
 
     # 1. Carregar configurações dos modelos
     try:
         gemini_cfg = _load_gemini_config()
     except Exception as e:
-        print(f"❌ Erro ao carregar configuração do Gemini: {e}")
-        return
+        return _fail(f"❌ Erro ao carregar configuração do Gemini: {e}")
 
     # 2. Baixar o prompt do GitHub
     prompt_url = f"https://raw.githubusercontent.com/ThaisMosken/rpg_transcription/refs/heads/main/prompts/{template}.md"
@@ -40,23 +50,20 @@ def generate_gemini_chronicle(
         base_prompt = response.text
         print("✅ Prompt base baixado do GitHub com sucesso!")
     except Exception as e:
-        print(f"❌ Erro ao baixar o prompt: {e}")
-        return
+        return _fail(f"❌ Erro ao baixar o prompt: {e}")
 
     # 3. Configura o cliente da API
     try:
         client = genai.Client(api_key=api_key)
     except Exception as e:
-        print(f"ERRO: Falha ao configurar o cliente Gemini: {e}")
-        return
+        return _fail(f"ERRO: Falha ao configurar o cliente Gemini: {e}")
 
     # 4. Ler a transcrição
     try:
         with open(transcription_path, "r", encoding="utf-8") as f:
             transcription_text = f.read()
     except FileNotFoundError:
-        print(f"ERRO: Arquivo não encontrado em {transcription_path}")
-        return
+        return _fail(f"ERRO: Arquivo não encontrado em {transcription_path}")
 
     # 5. Montar o Prompt
     full_prompt = f"""
@@ -80,8 +87,7 @@ def generate_gemini_chronicle(
         model_priority_queue = [model] + [m for m in default_models if m != model]
 
     if not model_priority_queue:
-        print("ERRO: Nenhum modelo configurado em 'default_models' ou informado via parâmetro.")
-        return
+        return _fail("ERRO: Nenhum modelo configurado em 'default_models' ou informado via parâmetro.")
 
     max_tokens = gemini_cfg.get("max_output_tokens", 16384)
     fallback_codes = set(gemini_cfg.get("fallback_error_codes", [429]))
@@ -115,15 +121,12 @@ def generate_gemini_chronicle(
             if e.code in fallback_codes and current_model != model_priority_queue[-1]:
                 print(f"⚠️ Cota excedida no {current_model} (Erro {e.code}). Tentando fallback...")
                 continue
-            print(f"ERRO DE API ({e.code}): {e.message}")
-            return
+            return _fail(f"ERRO DE API ({e.code}): {e.message}")
         except Exception as e:
-            print(f"Erro inesperado: {e}")
-            return
+            return _fail(f"Erro inesperado: {e}")
 
     if not response or not response.text:
-        print("⚠️ O modelo não gerou resposta (possível bloqueio de segurança).")
-        return
+        return _fail("⚠️ O modelo não gerou resposta (possível bloqueio de segurança).")
 
     final_chronicle = response.text
 
@@ -132,3 +135,4 @@ def generate_gemini_chronicle(
         f.write(final_chronicle)
 
     print(f"✅ SUCESSO! Crônica salva em: {output_path}")
+    return True, None

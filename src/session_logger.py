@@ -266,6 +266,9 @@ def generate_gemini_log(
 
     A consolidação dos logs NÃO é feita aqui: ela é refeita pelo bloco 'Arquivar sessão'
     (src/session_archiver.py), depois que o log já está em archive/logs/<TABLE>/.
+
+    Retorna (ok, mensagem_de_erro): (True, None) se o log foi salvo; (False, mensagem) em
+    qualquer falha. O Bloco 6 usa esse resultado para atualizar o painel de status.
     """
     try:
         gemini_cfg = _load_gemini_config()
@@ -284,8 +287,9 @@ def generate_gemini_log(
             model=model
         )
     except Exception as e:
-        print(f"❌ Falha ao gerar log de {session_id}: {e}")
-        return
+        message = f"Falha ao gerar log de {session_id}: {e}"
+        print(f"❌ {message}")
+        return False, message
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
@@ -293,6 +297,7 @@ def generate_gemini_log(
         f.write(log_md)
 
     print(f"✅ SUCESSO! Log salvo em: {output_path}")
+    return True, None
 
 
 def process_backlog_logs(

@@ -2,7 +2,7 @@
 
 [English version](README.en.md)
 
-Pipeline que transforma a gravação de uma sessão de RPG de mesa em material de campanha organizado: **transcrição** do áudio com [faster-whisper](https://github.com/SYSTRAN/faster-whisper), **crônica** narrativa e **log factual** gerados com a Gemini API, e **publicação opcional no Notion**. Tudo roda em notebooks do Google Colab (GPU T4 gratuita) e guarda os arquivos no Google Drive.
+Pipeline que transforma a gravação de uma sessão de RPG de mesa em material de campanha organizado: **transcrição** do áudio com [faster-whisper](https://github.com/SYSTRAN/faster-whisper), **crônica** narrativa e **log factual** gerados com a Gemini API, e **publicação opcional no Notion**, com um **painel de status** opcional que registra a etapa em que cada sessão está. Tudo roda em notebooks do Google Colab (GPU T4 gratuita) e guarda os arquivos no Google Drive.
 
 Foi pensado para mestres que gravam as sessões e querem manter, para cada campanha, um resumo legível (a crônica) e uma base detalhada para consulta (os logs), sem custo de infraestrutura.
 
@@ -36,7 +36,7 @@ flowchart TD
 
 - **Conta Google**, para o Colab (GPU T4 gratuita) e o Drive.
 - **Chave da Gemini API** (o Free Tier basta, mas tem limites de uso; veja [Limites e solução de problemas](#limites-e-solução-de-problemas)).
-- **Integração do Notion** (opcional): só é necessária para publicar crônicas no Notion. Mesas sem Notion usam o pipeline normalmente, pulando o Bloco 5.
+- **Integração do Notion** (opcional): só é necessária para publicar crônicas no Notion e para o painel de status. Mesas sem Notion usam o pipeline normalmente, pulando o Bloco 5.
 - **FFmpeg** instalado no seu computador, para converter e dividir os áudios antes de enviá-los ao Drive.
 
 ---
@@ -69,7 +69,7 @@ No Colab, abra o painel de **Secrets** (ícone de chave) e cadastre, liberando o
 | Secret | Uso |
 |---|---|
 | `GEMINI_API_KEY` | Obrigatório. Geração de crônicas e logs. Lido no Bloco 2 e usado pelos Blocos 4 e 6. |
-| `NOTION_TOKEN` | Só se for publicar no Notion. |
+| `NOTION_TOKEN` | Só se for publicar no Notion ou usar o painel de status. |
 
 ### 4. Integração com o Notion (opcional)
 1. Crie uma integração interna no Notion e copie o token para o secret `NOTION_TOKEN`.
@@ -86,14 +86,31 @@ No Colab, abra o painel de **Secrets** (ícone de chave) e cadastre, liberando o
 | Sessões | `Campanha` | Texto (obrigatória se a mesa usar `DB_CAMPAIGN`) |
 | NPCs | `Nome` | Título |
 
-4. Crie o arquivo `config/notion_config.json` no Drive (não no repositório), com uma entrada por mesa:
+4. **Painel de status (opcional).** Crie um database separado, chamado `Pipeline Status`, e conecte a integração a ele. Ele tem uma linha por sessão e as propriedades abaixo; os nomes e os valores precisam ser exatamente estes:
+
+| Propriedade | Tipo | Valores |
+|---|---|---|
+| `Name` | Título | ID da sessão (ex.: `ABC001`) |
+| `Table` | Texto | Sigla da mesa |
+| `Session` | Número | Número da sessão |
+| `Transcription` | Select | `To do`, `Done`, `Error` |
+| `Chronicle generated` | Select | `To do`, `Done`, `Error` |
+| `Chronicle reviewed` | Select | `To do`, `Done` |
+| `Published to Notion` | Select | `To do`, `Done`, `Error` |
+| `Log generated` | Select | `To do`, `Done`, `Error` |
+| `Archived` | Select | `To do`, `Done`, `Error` |
+| `Last updated` | Last edited time | Nativa do Notion (o código não escreve nela) |
+| `Last error` | Texto | Mensagem da última falha |
+
+5. Crie o arquivo `config/notion_config.json` no Drive (não no repositório), com uma entrada por mesa:
 
 ```json
 {
   "ABC": {
     "DB_SESSAO": "<id do database de sessões>",
     "DB_NPCS": "<id do database de NPCs>",
-    "DB_CAMPAIGN": "<nome da campanha>"
+    "DB_CAMPAIGN": "<nome da campanha>",
+    "DB_PIPELINE_STATUS": "<id do database Pipeline Status>"
   }
 }
 ```
@@ -105,12 +122,13 @@ Como cada campo funciona:
 - `DB_SESSAO` e `DB_NPCS`: databases de sessões e de NPCs da mesa. Podem ser **exclusivos de uma campanha** ou **compartilhados por várias**.
 - `DB_CAMPAIGN`: nome da campanha, gravado na propriedade `Campanha` de cada sessão e usado como filtro nas consultas (por exemplo, para os notebooks de backlog descobrirem quais sessões já existem). É opcional em um database exclusivo, mas **deve ser informado quando o database é compartilhado**; sem ele, as sessões de campanhas diferentes se misturam na verificação.
 - O database de NPCs é consultado só pela propriedade `Nome`, sem filtro de campanha. Em um database de NPCs compartilhado, um NPC com o mesmo nome em duas campanhas aponta para a mesma página.
+- `DB_PIPELINE_STATUS` (opcional): id do database `Pipeline Status`. Pode ser o mesmo id em todas as mesas. Sem ele, ou sem o `NOTION_TOKEN`, o painel fica desativado para a mesa e o pipeline roda normalmente.
 - A sigla da mesa precisa ser **igual** à usada em `TABLE_ID` nos notebooks.
 
 ### 5. Cadastrar uma mesa nova
 1. Escolha a sigla (só letras, respeitando maiúsculas) e use-a em `TABLE_ID`.
 2. Crie o glossário da mesa em `lore/glossary_<sigla em minúsculas>.md` e registre-o em `TABLE_CONFIG`, em `utils/glossary_manager.py`.
-3. Se a mesa usa o Notion, adicione a entrada em `config/notion_config.json`.
+3. Se a mesa usa o Notion, adicione a entrada em `config/notion_config.json` (inclua `DB_PIPELINE_STATUS` se quiser o painel de status).
 
 **Glossários.** Existe um glossário geral (`lore/glossary.md`) e um por mesa. Os nomes listados servem a dois fins: orientam o Whisper (`initial_prompt`) e são a referência de grafia que o Gemini usa para corrigir nomes na crônica e no log. Mantenha os títulos de seção que os prompts esperam, em especial `# Nomes de personagens de jogadores` e `# Nomes de outros personagens`: o log usa a primeira para listar os personagens dos jogadores, sempre na ordem do glossário.
 
@@ -194,12 +212,14 @@ Antes de começar, ative a GPU: **Ambiente de execução > Alterar tipo de ambie
 | Bloco | O que faz | O que você edita |
 |---|---|---|
 | 1 | Instala as dependências. Rode uma vez por runtime; não é preciso reiniciar a sessão. | Nada. |
-| 2 | Monta o Drive, lê o secret `GEMINI_API_KEY`, clona o repositório e carrega o glossário e os caminhos da sessão. | `TABLE_ID`, `SESSION_NUMBER` (ex.: `"001"`), `SESSION_DATE` (`AAAA-MM-DD`), `FORCE_UPDATE` (`True` para puxar mudanças do repositório), `MODEL_OVERRIDE` (`None` usa a fila padrão; vale para os Blocos 4 e 6). |
+| 2 | Monta o Drive, lê o secret `GEMINI_API_KEY`, clona o repositório, carrega o glossário e os caminhos da sessão e, se o painel de status estiver configurado, cria a linha da sessão (ou reaproveita a existente). | `TABLE_ID`, `SESSION_NUMBER` (ex.: `"001"`), `SESSION_DATE` (`AAAA-MM-DD`), `FORCE_UPDATE` (`True` para puxar mudanças do repositório), `MODEL_OVERRIDE` (`None` usa a fila padrão; vale para os Blocos 4 e 6). |
 | 3 | Transcreve o áudio (arquivo único ou partes). | Opcionalmente, `model_precision` e `model_name`. |
 | 4 | Gera a crônica com o Gemini. | `TEMPLATE`: `template_chronicle_v1` para sessões normais, `template_session0_v1` para a Sessão 0. |
 | 5 | Publica a crônica no Notion, criando também as páginas de NPCs. **Pule se a mesa não usa o Notion.** | Nada. |
 | 6 | Gera o log factual da sessão em `workbench/`, a partir da transcrição, da crônica revisada e do glossário. Usa `SESSION_DATE` como data da sessão. | Nada. |
 | 7 | Arquiva a sessão e atualiza os logs consolidados (veja abaixo). | Nada. |
+
+**Painel de status.** Se `DB_PIPELINE_STATUS` estiver configurado, cada etapa registra o resultado na linha da sessão: `To do` (ainda não concluída), `Done` ou `Error` (com a mensagem em `Last error`, no formato `<etapa>: <mensagem>`). O Bloco 3 só marca `Transcription` como `Done` depois que todas as partes foram transcritas e juntadas. `Last error` é limpo quando a etapa que falhou é concluída. A etapa `Chronicle reviewed` é **manual**: o código só a cria como `To do`; você a muda para `Done` depois de revisar a crônica. As views `Work queue` (sessões ainda não arquivadas) e `Errors` (qualquer etapa com erro) são sugestões de organização do database. Se o Notion falhar ao atualizar o painel, o pipeline mostra um aviso e continua.
 
 **Revise antes de publicar e gerar o log.** Depois do Bloco 4, leia e corrija a crônica em `workbench/`. O Bloco 6 trata a crônica revisada como referência de grafia e de fatos, então vale revisá-la antes dos Blocos 5 e 6. Ao revisar, mantenha a primeira linha como título (`# ...`) e a lista sob "NPCs encontrados": o Bloco 5 usa a primeira linha como título da sessão e cria uma página de NPC para cada item dessa lista.
 
@@ -210,6 +230,7 @@ Antes de começar, ative a GPU: **Ambiente de execução > Alterar tipo de ambie
 **Cuidados ao reexecutar blocos**
 - Os Blocos 3, 4 e 6 **sobrescrevem** a saída sem perguntar. Rodar o Bloco 4 de novo apaga a crônica que você revisou. O Bloco 3 retoma por parte: as partes já transcritas são puladas.
 - O Bloco 5 não verifica se a sessão já existe no Notion: rodá-lo duas vezes cria uma página duplicada.
+- O painel de status só registra o resultado: reexecutar um bloco volta a etapa para `Done` (ou `Error`), sem avisar que algo foi sobrescrito, e nunca altera `Chronicle reviewed`.
 - Os Blocos 4 e 6 não dependem um do outro: ambos usam `GEMINI_API_KEY` e `MODEL_OVERRIDE`, definidos no Bloco 2. Se o runtime reiniciar depois da revisão da crônica, rode os Blocos 1 e 2 e vá direto ao Bloco 6, **sem rodar o Bloco 4**, que sobrescreveria a crônica revisada.
 - Depois do Bloco 7, os arquivos da sessão saem de `workbench/`. Para reprocessar uma sessão já arquivada, mova os arquivos de volta para `workbench/` e resolva os conflitos antes de arquivar de novo.
 
@@ -217,7 +238,7 @@ Antes de começar, ative a GPU: **Ambiente de execução > Alterar tipo de ambie
 
 ## Uso: sessões antigas (backlog)
 
-Para campanhas que já têm crônicas e transcrições guardadas em `archive/`:
+Para campanhas que já têm crônicas e transcrições guardadas em `archive/` (os notebooks de backlog não usam o painel de status):
 
 - **`backlog_notion.ipynb`** lê as crônicas de `archive/chronicles/<TABLE>/` e publica no Notion as que ainda não existem lá (sessões já cadastradas são puladas, sem sobrescrever). Todas as sessões publicadas recebem a data `DEFAULT_DATE`. Se a consulta ao Notion falhar, nada é publicado.
 - **`backlog_logs.ipynb`** lê as crônicas e as transcrições de `archive/` e grava os logs direto em `archive/logs/<TABLE>/`. Com `OVERWRITE_EXISTING = False`, sessões que já têm log são puladas; é um ponto de retomada. As datas vêm do Notion; se a sessão não estiver lá, usa-se a data do arquivo. `MAX_SESSIONS_PER_RUN` e `SLEEP_SECONDS` controlam o ritmo para respeitar os limites do Free Tier. Ao final, os logs consolidados são atualizados.
@@ -257,7 +278,7 @@ rpg_transcription/
 ├── lore/          glossary.md (geral) e glossary_<sigla>.md (por mesa)
 ├── notebooks/     session_pipeline, backlog_notion, backlog_logs
 ├── prompts/       templates de prompt da crônica, da Sessão 0 e do log
-├── src/           transcrição, crônica, log, arquivamento e publicação em lote
+├── src/           transcrição, crônica, log, arquivamento, painel de status e publicação em lote
 ├── utils/         glossário, caminhos da sessão, Notion e bibliotecas CUDA
 └── requirements.txt
 ```
@@ -282,6 +303,8 @@ O `requirements.txt` lista as dependências para quem for rodar fora do Colab. N
 | "Cota excedida ... Tentando fallback" (erro 429 ou 503) | Esperado no Free Tier: o código passa ao próximo modelo da fila. Se todos falharem, aguarde (pode ser o limite diário) e rode de novo; o backlog retoma de onde parou. |
 | "Secret 'GEMINI_API_KEY' não encontrado" | Cadastre o secret no painel de Secrets do Colab, libere o acesso para o notebook e rode o Bloco 2 de novo. |
 | "Erro ao baixar o prompt" | O nome do template não existe na branch `main`, ou o GitHub está indisponível. |
+| Aviso "Painel de status: ..." | Falha ao atualizar o painel; o pipeline continua normalmente. Confira o `NOTION_TOKEN`, o `DB_PIPELINE_STATUS`, se a integração está conectada ao database e se os nomes das propriedades e dos valores são exatamente os da tabela de configuração. |
+| Painel de status desativado ("ℹ️ Painel de status desativado") | Falta o `NOTION_TOKEN` ou o `DB_PIPELINE_STATUS` na entrada da mesa em `notion_config.json`. |
 | "Mesa '...' não encontrada" | A sigla difere da do `notion_config.json` (maiúsculas contam) ou a mesa não usa o Notion; neste caso, pule o Bloco 5. |
 | Aviso "Pasta NOVA criada" que você não esperava | A sigla foi digitada diferente da usada antes. Mova os arquivos e corrija o `TABLE_ID`. |
 | "Arquivamento cancelado" no Bloco 7 | Já existe um arquivo com o mesmo nome no destino. Nada foi movido; confira antes de repetir. |
