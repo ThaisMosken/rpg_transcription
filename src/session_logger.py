@@ -1,5 +1,4 @@
 from datetime import datetime
-import json
 import os
 import re
 import time
@@ -8,14 +7,7 @@ from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 
-
-def _load_gemini_config():
-    """Carrega as configurações dos modelos Gemini a partir do JSON do repositório."""
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    config_path = os.path.join(repo_root, "config", "gemini_config.json")
-
-    with open(config_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+from utils.gemini_config_loader import load_gemini_config
 
 
 def _load_prompt_template(template):
@@ -259,7 +251,8 @@ def generate_gemini_log(
     session_id,
     session_date,
     template="template_log_v1",
-    model=None
+    model=None,
+    config_folder=None
 ):
     """
     Fluxo unitário (Bloco 6): gera o log da sessão atual em output_path (workbench).
@@ -271,7 +264,7 @@ def generate_gemini_log(
     qualquer falha. O Bloco 6 usa esse resultado para atualizar o painel de status.
     """
     try:
-        gemini_cfg = _load_gemini_config()
+        gemini_cfg = load_gemini_config(config_folder)
         base_prompt = _load_prompt_template(template)
         client = genai.Client(api_key=api_key)
 
@@ -314,7 +307,8 @@ def process_backlog_logs(
     batch_size=20,
     sleep_seconds=15,
     max_sessions_per_run=15,
-    overwrite=False
+    overwrite=False,
+    config_folder=None
 ):
     """
     Processa em lote (backlog) as sessões antigas já arquivadas, lendo as crônicas de
@@ -385,7 +379,7 @@ def process_backlog_logs(
 
     # 4. Carregar config, template e cliente Gemini uma única vez
     try:
-        gemini_cfg = _load_gemini_config()
+        gemini_cfg = load_gemini_config(config_folder)
         base_prompt = _load_prompt_template(template)
         client = genai.Client(api_key=api_key)
     except Exception as e:

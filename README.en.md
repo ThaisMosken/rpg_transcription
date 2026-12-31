@@ -51,7 +51,7 @@ Crie a pasta `rpg-transcription` na raiz do seu Drive (`MyDrive/rpg-transcriptio
 
 ```
 rpg-transcription/
-├── config/                       notion_config.json
+├── config/                       notion_config.json e gemini_config.json (opcional)
 ├── workbench/                    área de trabalho: áudios, transcrição, crônica e log em revisão
 └── archive/
     ├── chronicles/<TABLE>/       crônicas arquivadas
@@ -135,7 +135,20 @@ Como cada campo funciona:
 > A busca do glossário converte a sigla para minúsculas, mas as pastas e o `notion_config.json` não. Se digitar `Abc` em vez de `ABC`, o glossário ainda é encontrado e uma pasta nova é criada. Por isso o Bloco 7 avisa quando uma pasta de mesa é criada.
 
 ### 6. Configuração dos modelos e dos prompts
-- `config/gemini_config.json` (no repositório) define a fila de modelos, o limite de tokens de saída, os códigos de erro que acionam o próximo modelo da fila (fallback) e os parâmetros de amostragem. Para testar um modelo específico, use `MODEL_OVERRIDE` (na área editável do Bloco 2 do `session_pipeline.ipynb` e na célula inicial do `backlog_logs.ipynb`); deixe como `None` para usar a fila padrão.
+- `config/gemini_config.json` (no repositório) define a fila de modelos, o limite de tokens de saída, os códigos de erro que acionam o próximo modelo da fila (fallback) e os parâmetros de amostragem. Para mudar essa configuração sem alterar o repositório, veja o arquivo opcional no Drive, logo abaixo. Para testar um modelo específico, use `MODEL_OVERRIDE` (na área editável do Bloco 2 do `session_pipeline.ipynb` e na célula inicial do `backlog_logs.ipynb`); deixe como `None` para usar a fila padrão.
+- **Configuração no Drive (opcional).** Um arquivo `config/gemini_config.json` na pasta do projeto no Drive substitui, **chave por chave**, os valores do arquivo do repositório. Inclua apenas o que quiser mudar; o restante continua vindo do repositório. Para trocar só os modelos:
+
+```json
+{
+  "default_models": ["<modelo principal>", "<modelo reserva>"]
+}
+```
+
+  - As chaves aceitas são `default_models`, `max_output_tokens`, `fallback_error_codes`, `no_sampling_prefixes` e `sampling_params` (com `temperature`, `top_p` e `top_k`). O valor de uma chave é substituído por inteiro, inclusive o de `sampling_params`.
+  - Se o arquivo for inválido (erro de JSON, chave desconhecida ou tipo errado), ele é **ignorado por inteiro**: o pipeline mostra um aviso com o motivo e usa a configuração do repositório.
+  - Os Blocos 4 e 6 e o `backlog_logs` informam a origem da configuração e a fila de modelos em uso. O arquivo é lido a cada execução, sem necessidade de commit.
+  - `MODEL_OVERRIDE` continua tendo prioridade: o modelo informado é o primeiro da fila, seguido pelos de `default_models`.
+  - O nome de cada modelo não é validado ao carregar. Um modelo inexistente gera erro na geração e, como o código 404 não está em `fallback_error_codes`, o próximo da fila não é tentado.
 - Os **prompts** (`prompts/`) e os **glossários** (`lore/`) são baixados da branch `main` no GitHub a cada execução: alterações só valem depois do push.
 - Quem usar um fork precisa trocar o endereço do repositório nestes pontos: `BASE_URL` em `utils/glossary_manager.py`; a URL do prompt em `src/chronicler.py` e `src/session_logger.py`; e o `git clone` no Bloco 2 do `session_pipeline.ipynb`, no Bloco 2 do `backlog_notion.ipynb` e na célula inicial do `backlog_logs.ipynb`.
 
@@ -279,7 +292,7 @@ rpg_transcription/
 ├── notebooks/     session_pipeline, backlog_notion, backlog_logs
 ├── prompts/       templates de prompt da crônica, da Sessão 0 e do log
 ├── src/           transcrição, crônica, log, arquivamento, painel de status e publicação em lote
-├── utils/         glossário, caminhos da sessão, Notion e bibliotecas CUDA
+├── utils/         glossário, caminhos da sessão, configuração do Gemini, Notion e bibliotecas CUDA
 └── requirements.txt
 ```
 

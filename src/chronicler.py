@@ -1,18 +1,9 @@
-import json
-import os
 import requests
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 
-
-def _load_gemini_config():
-    """Carrega as configurações dos modelos Gemini a partir do JSON do repositório."""
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    config_path = os.path.join(repo_root, "config", "gemini_config.json")
-
-    with open(config_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+from utils.gemini_config_loader import load_gemini_config
 
 
 def _fail(message):
@@ -27,7 +18,8 @@ def generate_gemini_chronicle(
     output_path,
     context_glossary,
     template,
-    model=None
+    model=None,
+    config_folder=None
 ):
     """
     Lê a transcrição, baixa o prompt do GitHub, chama o Gemini e salva o resultado.
@@ -38,7 +30,7 @@ def generate_gemini_chronicle(
 
     # 1. Carregar configurações dos modelos
     try:
-        gemini_cfg = _load_gemini_config()
+        gemini_cfg = load_gemini_config(config_folder)
     except Exception as e:
         return _fail(f"❌ Erro ao carregar configuração do Gemini: {e}")
 
