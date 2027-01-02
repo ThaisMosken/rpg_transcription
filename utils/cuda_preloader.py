@@ -18,7 +18,7 @@ def preload_cuda_libraries():
     except ImportError:
         print(
             "⚠️ Pacotes nvidia-cublas-cu12 / nvidia-cudnn-cu12 não encontrados. "
-            "Rode o Bloco 1 (instalação). Seguindo sem pré-carregar as bibliotecas CUDA 12."
+            "Rode o bloco 'Instalar dependências'. Seguindo sem pré-carregar as bibliotecas CUDA 12."
         )
         return
 

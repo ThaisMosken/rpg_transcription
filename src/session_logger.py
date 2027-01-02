@@ -255,13 +255,13 @@ def generate_gemini_log(
     config_folder=None
 ):
     """
-    Fluxo unitário (Bloco 6): gera o log da sessão atual em output_path (workbench).
+    Fluxo unitário (bloco 'Gerar log factual'): gera o log da sessão atual em output_path (workbench).
 
     A consolidação dos logs NÃO é feita aqui: ela é refeita pelo bloco 'Arquivar sessão'
     (src/session_archiver.py), depois que o log já está em archive/logs/<TABLE>/.
 
     Retorna (ok, mensagem_de_erro): (True, None) se o log foi salvo; (False, mensagem) em
-    qualquer falha. O Bloco 6 usa esse resultado para atualizar o painel de status.
+    qualquer falha. O bloco 'Gerar log factual' usa esse resultado para atualizar o painel de status.
     """
     try:
         gemini_cfg = load_gemini_config(config_folder)

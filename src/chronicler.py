@@ -25,7 +25,7 @@ def generate_gemini_chronicle(
     Lê a transcrição, baixa o prompt do GitHub, chama o Gemini e salva o resultado.
 
     Retorna (ok, mensagem_de_erro): (True, None) se a crônica foi salva; (False, mensagem)
-    em qualquer falha. O Bloco 4 usa esse resultado para atualizar o painel de status.
+    em qualquer falha. O bloco 'Gerar crônica' usa esse resultado para atualizar o painel de status.
     """
 
     # 1. Carregar configurações dos modelos

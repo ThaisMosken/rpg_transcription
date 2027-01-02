@@ -185,4 +185,4 @@ def prepare_session_audio(craig_link, session_id, workbench_folder, audio_folder
             + [(wav, workbench / wav.name) for wav in wavs]
         )
 
-    print("✅ Áudio pronto para o Bloco 3.")
+    print("✅ Áudio pronto para o bloco 'Transcrever áudio'.")
