@@ -1,0 +1,4 @@
+# Dependências dos testes (usadas pelo GitHub Actions).
+# O requirements.txt não é usado aqui porque traz o faster-whisper e as bibliotecas CUDA.
+pytest
+requests

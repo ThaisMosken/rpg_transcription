@@ -17,6 +17,7 @@ __pycache__/
 !README.md
 !README.en.md
 !requirements.txt
+!requirements-dev.txt
 !prompts/*.md
 !lore/*.md
 
