@@ -1,0 +1,28 @@
+name: Tests
+
+# Quando rodar: a cada push (em qualquer branch) e a cada pull request
+on:
+  push:
+  pull_request:
+
+# O workflow só precisa ler o repositório
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"  # mesma versão do Colab
+
+      - name: Instalar as dependências dos testes
+        run: pip install -r requirements-dev.txt
+
+      - name: Rodar os testes
+        run: python -m pytest -v
