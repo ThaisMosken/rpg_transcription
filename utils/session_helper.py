@@ -9,6 +9,7 @@ def build_folder_layout(project_folder, table_id):
 
         <project_folder>/
         ├── config/                        notion_config.json
+        ├── audio/                         .mp3 e ZIP das pistas gerados a partir do Craig
         ├── workbench/                     área de trabalho: .wav, partes, transcrição, crônica e log em revisão
         └── archive/
             ├── chronicles/<TABLE>/
@@ -18,6 +19,7 @@ def build_folder_layout(project_folder, table_id):
     archive_folder = os.path.join(project_folder, "archive")
     return {
         "config_folder": os.path.join(project_folder, "config"),
+        "audio_folder": os.path.join(project_folder, "audio"),
         "workbench_folder": os.path.join(project_folder, "workbench"),
         "archive_chronicles_folder": os.path.join(archive_folder, "chronicles", table_id),
         "archive_transcriptions_folder": os.path.join(archive_folder, "transcriptions", table_id),

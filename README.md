@@ -12,7 +12,8 @@ Foi pensado para mestres que gravam as sessões e querem manter, para cada campa
 
 ```mermaid
 flowchart TD
-    A["Áudio da sessão"] -->|"FFmpeg"| B["WAV em workbench/"]
+    K["Link do Craig"] -->|"Bloco 2b"| B["WAV em workbench/"]
+    A["Áudio de outra origem"] -->|"FFmpeg"| B
     B -->|"Bloco 3 - faster-whisper"| C["Transcrição"]
     C -->|"Bloco 4 - Gemini"| D["Crônica"]
     D -->|"revisão manual"| E["Crônica revisada"]
@@ -26,7 +27,7 @@ flowchart TD
 
 | Notebook | Para que serve |
 |---|---|
-| `notebooks/session_pipeline.ipynb` | Pipeline completo de **uma sessão**, bloco a bloco (Blocos 1 a 7). |
+| `notebooks/session_pipeline.ipynb` | Pipeline completo de **uma sessão**, bloco a bloco (Blocos 1 a 7, com o 2b). |
 | `notebooks/backlog_notion.ipynb` | Publica no Notion, **em lote**, as crônicas de sessões antigas. |
 | `notebooks/backlog_logs.ipynb` | Gera os logs, **em lote**, das sessões antigas que já têm crônica e transcrição. |
 
@@ -37,7 +38,7 @@ flowchart TD
 - **Conta Google**, para o Colab (GPU T4 gratuita) e o Drive.
 - **Chave da Gemini API** (o Free Tier basta, mas tem limites de uso; veja [Limites e solução de problemas](#limites-e-solução-de-problemas)).
 - **Integração do Notion** (opcional): só é necessária para publicar crônicas no Notion e para o painel de status. Mesas sem Notion usam o pipeline normalmente, pulando o Bloco 5.
-- **FFmpeg** instalado no seu computador, para converter e dividir os áudios antes de enviá-los ao Drive.
+- **FFmpeg** instalado no seu computador, apenas para áudios que não vêm do Craig (o Bloco 2b faz a conversão no Colab).
 
 ---
 
@@ -52,6 +53,7 @@ Crie a pasta `rpg-transcription` na raiz do seu Drive (`MyDrive/rpg-transcriptio
 ```
 rpg-transcription/
 ├── config/                       notion_config.json e gemini_config.json (opcional)
+├── audio/                        .mp3 e ZIP das pistas gerados pelo Bloco 2b
 ├── workbench/                    área de trabalho: áudios, transcrição, crônica e log em revisão
 └── archive/
     ├── chronicles/<TABLE>/       crônicas arquivadas
@@ -59,7 +61,7 @@ rpg-transcription/
     └── transcriptions/<TABLE>/   transcrições finais arquivadas
 ```
 
-No fluxo de uma sessão, a pasta `workbench/` é a única em que o pipeline escreve durante o processamento (o notebook `backlog_logs` é a exceção: grava direto em `archive/logs/<TABLE>/`). Tudo o que está em `workbench/` é descartável depois de arquivar; por isso os arquivos de configuração e o arquivo morto ficam em pastas separadas.
+No fluxo de uma sessão, o pipeline escreve em `workbench/` durante o processamento, além de `audio/` no Bloco 2b (o notebook `backlog_logs` é a exceção: grava direto em `archive/logs/<TABLE>/`). Tudo o que está em `workbench/` é descartável depois de arquivar; por isso os arquivos de configuração e o arquivo morto ficam em pastas separadas.
 
 > `<TABLE>` é a **sigla da mesa** (por exemplo, `ABC`). As siglas diferenciam maiúsculas de minúsculas: `ABC` e `Abc` são mesas diferentes e geram pastas diferentes.
 
@@ -163,7 +165,18 @@ Os mesmos pins estão no `pip install` do Bloco 1 e no `requirements.txt` (neste
 
 ---
 
-## Preparação do áudio (FFmpeg)
+## Preparação do áudio
+
+### Gravações do Craig (Bloco 2b)
+Cole o link da gravação (`https://craig.horse/rec/<id>?key=<chave>`) em `CRAIG_LINK`, no Bloco 2. O Bloco 2b pede ao Craig as pistas separadas, mixa tudo em uma faixa mono e gera:
+
+- `workbench/<ID>w.wav`, ou `<ID>_parte_NNN.wav` se passar de 120 minutos;
+- `audio/<ID>.mp3` (128 kbps), para guardar no computador;
+- `audio/<ID>_tracks_aac.zip`, com uma pista AAC por participante.
+
+Se o `.wav` da sessão já estiver em `workbench/`, o bloco não faz nada. A API do Craig usada aqui não é documentada e pode mudar. O link contém a chave de acesso à gravação: não salve no repositório um notebook com ele preenchido.
+
+### Outras origens (FFmpeg)
 
 O Whisper trabalha melhor com `.wav` mono de 16 kHz. Converta a gravação antes de enviá-la ao Drive. O nome do arquivo é `<SIGLA><NÚMERO>`, igual ao `TABLE_ID` + `SESSION_NUMBER` do notebook (por exemplo, `ABC001`). Os exemplos usam `.mp3`; ajuste a extensão se necessário.
 
@@ -213,7 +226,7 @@ $nome = "ABC001"; ffmpeg -i "$nome.mp3" -f segment -segment_time 02:00:00 -ac 1 
 
 Isso gera `ABC001_parte_000.wav`, `ABC001_parte_001.wav` e assim por diante. O Bloco 3 detecta as partes sozinho: cada uma é transcrita (as que já têm transcrição são puladas) e os textos são juntos, em ordem, em um único arquivo.
 
-### Enviar para o Drive
+### Enviar para o Drive (outras origens)
 Copie o `.wav` (ou as partes) para `rpg-transcription/workbench/`.
 
 ---
@@ -225,7 +238,8 @@ Antes de começar, ative a GPU: **Ambiente de execução > Alterar tipo de ambie
 | Bloco | O que faz | O que você edita |
 |---|---|---|
 | 1 | Instala as dependências. Rode uma vez por runtime; não é preciso reiniciar a sessão. | Nada. |
-| 2 | Monta o Drive, lê o secret `GEMINI_API_KEY`, clona o repositório, carrega o glossário e os caminhos da sessão e, se o painel de status estiver configurado, cria a linha da sessão (ou reaproveita a existente). | `TABLE_ID`, `SESSION_NUMBER` (ex.: `"001"`), `SESSION_DATE` (`AAAA-MM-DD`), `FORCE_UPDATE` (`True` para puxar mudanças do repositório), `MODEL_OVERRIDE` (`None` usa a fila padrão; vale para os Blocos 4 e 6). |
+| 2 | Monta o Drive, lê o secret `GEMINI_API_KEY`, clona o repositório, carrega o glossário e os caminhos da sessão e, se o painel de status estiver configurado, cria a linha da sessão (ou reaproveita a existente). | `TABLE_ID`, `SESSION_NUMBER` (ex.: `"001"`), `SESSION_DATE` (`AAAA-MM-DD`), `FORCE_UPDATE` (`True` para puxar mudanças do repositório), `MODEL_OVERRIDE` (`None` usa a fila padrão; vale para os Blocos 4 e 6), `CRAIG_LINK` (link da gravação; vazio se o `.wav` já estiver em `workbench/`). |
+| 2b | Baixa a gravação do Craig e gera o `.wav`, o `.mp3` e o ZIP das pistas. | Nada. |
 | 3 | Transcreve o áudio (arquivo único ou partes). | Opcionalmente, `model_precision` e `model_name`. |
 | 4 | Gera a crônica com o Gemini. | `TEMPLATE`: `template_chronicle_v1` para sessões normais, `template_session0_v1` para a Sessão 0. |
 | 5 | Publica a crônica no Notion, criando também as páginas de NPCs. **Pule se a mesa não usa o Notion.** | Nada. |
@@ -274,7 +288,9 @@ migrate_legacy_files(PROJECT_FOLDER, dry_run=False)  # move de fato
 
 | Arquivo | Gerado por | Onde fica |
 |---|---|---|
-| `<ID>w.wav` ou `<ID>_parte_NNN.wav` | FFmpeg | `workbench/` (apagar manualmente) |
+| `<ID>w.wav` ou `<ID>_parte_NNN.wav` | Bloco 2b ou FFmpeg | `workbench/` (apagar manualmente) |
+| `<ID>.mp3` | Bloco 2b | `audio/` (mover para o computador) |
+| `<ID>_tracks_aac.zip` | Bloco 2b | `audio/` |
 | `<ID>_transcricao_final_parte_NNN.txt` | Bloco 3 (uma por parte; permite retomar) | `workbench/` |
 | `<ID>_transcricao_final.txt` | Bloco 3 | `workbench/`, depois `archive/transcriptions/<TABLE>/` |
 | `<ID>_cronica.md` | Bloco 4 | `workbench/`, depois `archive/chronicles/<TABLE>/` |
@@ -309,6 +325,7 @@ O `requirements.txt` lista as dependências para quem for rodar fora do Colab. N
 
 | Sintoma | Causa provável e o que fazer |
 |---|---|
+| "Craig respondeu ..." no Bloco 2b | Confira se o link está completo e se a gravação não expirou. Se os dois estiverem certos, a API do Craig pode ter mudado: baixe o áudio pelo site e siga o processo com FFmpeg. |
 | "Nenhuma GPU CUDA detectada" | Ative a GPU T4 no tipo de ambiente de execução e rode os blocos de novo. |
 | `TypeError` mencionando `metadata_errors` | Versão do PyAV incompatível. O Bloco 1 já instala `av<19`; rode-o de novo. |
 | Aviso de pacotes `nvidia-cublas-cu12` / `nvidia-cudnn-cu12` não encontrados | Rode o Bloco 1 (instalação) antes do Bloco 3. |
